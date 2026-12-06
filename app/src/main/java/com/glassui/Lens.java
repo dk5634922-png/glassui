@@ -12,11 +12,16 @@ import android.view.ViewGroup;
 import de.robv.android.xposed.XposedBridge;
 
 /**
- * v0.1: a liquid-glass lens that follows the finger on the shade window
+ * v0.2: QS glass edge (always on) + optional touch lens (off). v0.1: a liquid-glass lens that follows the finger on the shade window
  * (notification shade, QS, lock screen). Only active while touching.
  * Two-finger tap = dump the view tree to the Vector module log (for finding hook targets).
  */
 final class Lens {
+    // v0.2: touch lens is OFF by default; the permanent QS glass edge is ON.
+    private static final boolean LENS_ON = false;
+    private static final boolean QS_GLASS_ON = true;
+    private static final float EDGE_DP = 7f;
+
     private static final float RADIUS_DP = 64f;
     private static final float OFFSET_UP_DP = 44f;
 
@@ -50,13 +55,74 @@ final class Lens {
         "    return c;\n" +
         "}\n";
 
+
+    // Glass edge: estimates the tile/panel edge from the layer's own alpha and bends + highlights it.
+    private static final String QS_AGSL =
+        "uniform shader content;\n" +
+        "uniform float uR;\n" +
+        "half4 main(float2 xy) {\n" +
+        "    half4 c = content.eval(xy);\n" +
+        "    if (c.a < 0.02) return c;\n" +
+        "    float q = content.eval(xy + float2(uR, 0.0)).a + content.eval(xy - float2(uR, 0.0)).a\n" +
+        "            + content.eval(xy + float2(0.0, uR)).a + content.eval(xy - float2(0.0, uR)).a;\n" +
+        "    if (q > 3.96) return c;\n" +
+        "    float2 g = float2(0.0);\n" +
+        "    float cover = 0.0;\n" +
+        "    for (int i = 0; i < 8; i++) {\n" +
+        "        float ang = 0.7853982 * float(i);\n" +
+        "        float2 dir = float2(cos(ang), sin(ang));\n" +
+        "        float s = content.eval(xy + dir * uR).a;\n" +
+        "        g += dir * (1.0 - s);\n" +
+        "        cover += s;\n" +
+        "    }\n" +
+        "    float edge = smoothstep(0.0, 0.5, 1.0 - cover / 8.0);\n" +
+        "    if (edge < 0.01) return c;\n" +
+        "    float2 n = normalize(g + float2(0.0001, 0.0001));\n" +
+        "    float2 off = n * edge * uR * 0.8;\n" +
+        "    half4 cg = content.eval(xy - off);\n" +
+        "    half cr = content.eval(xy - off * 1.12).r;\n" +
+        "    half cb = content.eval(xy - off * 0.88).b;\n" +
+        "    half4 o = half4(cr, cg.g, cb, c.a);\n" +
+        "    float2 ld = normalize(float2(-0.6, -0.8));\n" +
+        "    float spec = pow(max(dot(n, ld), 0.0), 2.0) + 0.3 * pow(max(dot(n, -ld), 0.0), 2.0);\n" +
+        "    half h = half(edge * spec * 0.45);\n" +
+        "    o.rgb = min(o.rgb + half3(h) * o.a, half3(o.a));\n" +
+        "    return o;\n" +
+        "}\n";
+
+    private static RuntimeShader qsShader;
+    private static View qsView;
+
+    private static void installQs(View root) {
+        if (!QS_GLASS_ON || qsView != null) return;
+        try {
+            int id = root.getResources().getIdentifier("quick_settings_container", "id", "com.android.systemui");
+            if (id == 0) { XposedBridge.log("GlassUI: quick_settings_container id not found"); return; }
+            View q = root.findViewById(id);
+            if (q == null) { XposedBridge.log("GlassUI: quick_settings_container view not found"); return; }
+            float d = q.getResources().getDisplayMetrics().density;
+            qsShader = new RuntimeShader(QS_AGSL);
+            qsShader.setFloatUniform("uR", EDGE_DP * d);
+            q.setRenderEffect(RenderEffect.createRuntimeShaderEffect(qsShader, "content"));
+            qsView = q;
+            XposedBridge.log("GlassUI: QS glass edge applied to " + q.getClass().getName());
+        } catch (Throwable t) {
+            qsView = root; // do not retry
+            XposedBridge.log("GlassUI: QS glass failed: " + t);
+        }
+    }
+
     private static RuntimeShader shader;
     private static ValueAnimator anim;
     private static float cx, cy, strength;
     private static boolean broken;
 
     static void onTouch(View v, MotionEvent e) {
-        if (broken) return;
+        installQs(v);
+        if (!LENS_ON || broken) {
+            if (e.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) dump(v);
+            return;
+        }
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 setCenter(v, e);
