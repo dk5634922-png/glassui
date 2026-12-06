@@ -6,12 +6,27 @@ android {
     namespace 'com.glassui'
     compileSdk 34
 
+    signingConfigs {
+        glass {
+            storeFile file('glassui.keystore')
+            storePassword 'glassui123'
+            keyAlias 'glassui'
+            keyPassword 'glassui123'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.glass
+        }
+    }
+
     defaultConfig {
         applicationId 'com.glassui.lens'
         minSdk 33
         targetSdk 33
-        versionCode 2
-        versionName '0.2'
+        versionCode 3
+        versionName '0.2.1'
     }
 
     compileOptions {

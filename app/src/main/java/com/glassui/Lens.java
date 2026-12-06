@@ -20,7 +20,7 @@ final class Lens {
     // v0.2: touch lens is OFF by default; the permanent QS glass edge is ON.
     private static final boolean LENS_ON = false;
     private static final boolean QS_GLASS_ON = true;
-    private static final float EDGE_DP = 7f;
+    private static final float EDGE_DP = 9f;
 
     private static final float RADIUS_DP = 64f;
     private static final float OFFSET_UP_DP = 44f;
@@ -60,32 +60,35 @@ final class Lens {
     private static final String QS_AGSL =
         "uniform shader content;\n" +
         "uniform float uR;\n" +
+        "float cov(float2 p) {\n" +
+        "    return smoothstep(0.03, 0.12, content.eval(p).a);\n" +
+        "}\n" +
         "half4 main(float2 xy) {\n" +
         "    half4 c = content.eval(xy);\n" +
-        "    if (c.a < 0.02) return c;\n" +
-        "    float q = content.eval(xy + float2(uR, 0.0)).a + content.eval(xy - float2(uR, 0.0)).a\n" +
-        "            + content.eval(xy + float2(0.0, uR)).a + content.eval(xy - float2(0.0, uR)).a;\n" +
-        "    if (q > 3.96) return c;\n" +
+        "    if (c.a < 0.03) return c;\n" +
+        "    float q = cov(xy + float2(uR, 0.0)) + cov(xy - float2(uR, 0.0))\n" +
+        "            + cov(xy + float2(0.0, uR)) + cov(xy - float2(0.0, uR));\n" +
+        "    if (q > 3.9) return c;\n" +
         "    float2 g = float2(0.0);\n" +
         "    float cover = 0.0;\n" +
         "    for (int i = 0; i < 8; i++) {\n" +
         "        float ang = 0.7853982 * float(i);\n" +
         "        float2 dir = float2(cos(ang), sin(ang));\n" +
-        "        float s = content.eval(xy + dir * uR).a;\n" +
+        "        float s = cov(xy + dir * uR);\n" +
         "        g += dir * (1.0 - s);\n" +
         "        cover += s;\n" +
         "    }\n" +
         "    float edge = smoothstep(0.0, 0.5, 1.0 - cover / 8.0);\n" +
         "    if (edge < 0.01) return c;\n" +
         "    float2 n = normalize(g + float2(0.0001, 0.0001));\n" +
-        "    float2 off = n * edge * uR * 0.8;\n" +
+        "    float2 off = n * edge * uR * 0.6;\n" +
         "    half4 cg = content.eval(xy - off);\n" +
-        "    half cr = content.eval(xy - off * 1.12).r;\n" +
-        "    half cb = content.eval(xy - off * 0.88).b;\n" +
-        "    half4 o = half4(cr, cg.g, cb, c.a);\n" +
+        "    half cr = content.eval(xy - off * 1.06).r;\n" +
+        "    half cb = content.eval(xy - off * 0.94).b;\n" +
+        "    half4 o = half4(cr, cg.g, cb, max(c.a, cg.a));\n" +
         "    float2 ld = normalize(float2(-0.6, -0.8));\n" +
         "    float spec = pow(max(dot(n, ld), 0.0), 2.0) + 0.3 * pow(max(dot(n, -ld), 0.0), 2.0);\n" +
-        "    half h = half(edge * spec * 0.45);\n" +
+        "    half h = half(edge * spec * 0.35);\n" +
         "    o.rgb = min(o.rgb + half3(h) * o.a, half3(o.a));\n" +
         "    return o;\n" +
         "}\n";

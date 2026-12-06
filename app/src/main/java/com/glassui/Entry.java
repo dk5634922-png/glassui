@@ -26,7 +26,7 @@ public class Entry implements IXposedHookLoadPackage {
                     }
                 }
             }).size();
-            XposedBridge.log("GlassUI 0.2: hooked dispatchTouchEvent x" + n + (n == 0 ? " (NOT FOUND)" : ""));
+            XposedBridge.log("GlassUI 0.2.1: hooked dispatchTouchEvent x" + n + (n == 0 ? " (NOT FOUND)" : ""));
         } catch (Throwable t) {
             XposedBridge.log("GlassUI: setup failed: " + t);
         }
