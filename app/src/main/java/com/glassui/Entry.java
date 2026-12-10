@@ -13,6 +13,11 @@ public class Entry implements IXposedHookLoadPackage {
 
     @Override
     public void handleLoadPackage(LoadPackageParam lpp) {
+        if ("com.google.android.apps.nexuslauncher".equals(lpp.packageName)
+                || "com.android.launcher3".equals(lpp.packageName)) {
+            LauncherGlass.hook(lpp);
+            return;
+        }
         if (!"com.android.systemui".equals(lpp.packageName)) return;
         try {
             Class<?> cls = lpp.classLoader.loadClass(SHADE);
@@ -26,7 +31,7 @@ public class Entry implements IXposedHookLoadPackage {
                     }
                 }
             }).size();
-            XposedBridge.log("GlassUI 0.2.1: hooked dispatchTouchEvent x" + n + (n == 0 ? " (NOT FOUND)" : ""));
+            XposedBridge.log("GlassUI 0.3: hooked dispatchTouchEvent x" + n + (n == 0 ? " (NOT FOUND)" : ""));
         } catch (Throwable t) {
             XposedBridge.log("GlassUI: setup failed: " + t);
         }

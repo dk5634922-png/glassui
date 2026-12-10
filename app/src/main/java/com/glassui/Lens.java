@@ -93,6 +93,13 @@ final class Lens {
         "    return o;\n" +
         "}\n";
 
+    static void applyGlassEdge(View q) {
+        float d = q.getResources().getDisplayMetrics().density;
+        RuntimeShader sh = new RuntimeShader(QS_AGSL);
+        sh.setFloatUniform("uR", EDGE_DP * d);
+        q.setRenderEffect(RenderEffect.createRuntimeShaderEffect(sh, "content"));
+    }
+
     private static RuntimeShader qsShader;
     private static View qsView;
 
@@ -188,7 +195,7 @@ final class Lens {
     }
 
     // ---- view tree dump (two-finger tap) ----
-    private static void dump(View root) {
+    static void dump(View root) {
         StringBuilder sb = new StringBuilder("GlassUI view tree:\n");
         walk(root, 0, sb);
         String s = sb.toString();
